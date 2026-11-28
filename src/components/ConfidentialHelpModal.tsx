@@ -1,6 +1,12 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { X, ShieldAlert, PhoneCall, Lock, Heart, CheckCircle2, AlertOctagon, Copy, Check } from "lucide-react";
 import { ROYAL_ORGANIZATION } from "../data/organizationData";
+import {
+  generateSecureReference,
+  sanitizeTextInput,
+  buildSafeMailtoUrl,
+  evaluateFormAbuseGuard,
+} from "../utils/security";
 
 interface ConfidentialHelpModalProps {
   isOpen: boolean;
@@ -11,8 +17,10 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const openedAtRef = useRef<number>(Date.now());
   const [referenceId, setReferenceId] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [honeypotValue, setHoneypotValue] = useState("");
   const [formData, setFormData] = useState({
     name: "",
     contactMethod: "whatsapp",
@@ -28,8 +36,23 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const code = `RS-SAFE-${Math.floor(1000 + Math.random() * 9000)}`;
-    setReferenceId(code);
+    const guard = evaluateFormAbuseGuard({
+      formId: "confidential-help",
+      honeypotValue,
+      openedAtMs: openedAtRef.current,
+      minFillMs: 0,
+      maxPerMinute: 6,
+    });
+    if (!guard.allowed) return;
+
+    setFormData((prev) => ({
+      ...prev,
+      name: sanitizeTextInput(prev.name, 80),
+      contactInfo: sanitizeTextInput(prev.contactInfo, 60),
+      safeCodeWord: sanitizeTextInput(prev.safeCodeWord, 40),
+      details: sanitizeTextInput(prev.details, 1000, true),
+    }));
+    setReferenceId(generateSecureReference("RS-SAFE"));
   };
 
   const handleResetAndClose = () => {
@@ -48,18 +71,29 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
   };
 
   const handleQuickExit = () => {
+    setReferenceId(null);
+    setFormData({
+      name: "",
+      contactMethod: "whatsapp",
+      contactInfo: "",
+      supportType: "gbv-safe-haven",
+      safeTime: "Anytime",
+      safeCodeWord: "",
+      details: "",
+      isSafeToReply: false,
+    });
     window.location.replace("https://www.google.co.za");
   };
 
   const handleCopyBrief = () => {
     const summary = [
       `Confidential Reference: ${referenceId}`,
-      `Name / Pseudonym: ${formData.name}`,
-      `Safe Channel: ${formData.contactMethod} (${formData.contactInfo})`,
+      `Name / Pseudonym: ${sanitizeTextInput(formData.name, 80)}`,
+      `Safe Channel: ${formData.contactMethod} (${sanitizeTextInput(formData.contactInfo, 60)})`,
       `Safe Time: ${formData.safeTime}`,
-      `Safe Code Word: ${formData.safeCodeWord || "None specified"}`,
+      `Safe Code Word: ${sanitizeTextInput(formData.safeCodeWord, 40) || "None specified"}`,
       `Support Type: ${formData.supportType}`,
-      `Notes: ${formData.details || "N/A"}`,
+      `Notes: ${sanitizeTextInput(formData.details, 1000, true) || "N/A"}`,
     ].join("\n");
     navigator.clipboard.writeText(summary);
     setCopiedSummary(true);
@@ -145,11 +179,11 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
                   <span>Call Princess Maggie: 081 302 7763</span>
                 </a>
                 <a
-                  href={`mailto:${ROYAL_ORGANIZATION.contactEmail}?subject=${encodeURIComponent(
-                    `Confidential Support Request ${referenceId}`
-                  )}&body=${encodeURIComponent(
+                  href={buildSafeMailtoUrl(
+                    ROYAL_ORGANIZATION.contactEmail,
+                    `Confidential Support Request ${referenceId}`,
                     `Reference: ${referenceId}\nName/Alias: ${formData.name}\nSafe Contact: ${formData.contactMethod} - ${formData.contactInfo}\nSafe Time: ${formData.safeTime}\nCode Word: ${formData.safeCodeWord || "None"}\nSupport Needed: ${formData.supportType}\nDetails: ${formData.details}`
-                  )}`}
+                  )}
                   className="py-2.5 px-4 bg-[#4A1525] hover:bg-[#340C18] text-white font-semibold rounded-md flex items-center justify-center gap-1.5"
                 >
                   <span>Send via Safe Email</span>
@@ -175,7 +209,7 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
                   Type of Assistance Required *
@@ -202,6 +236,8 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
                   <input
                     type="text"
                     required
+                    maxLength={80}
+                    autoComplete="off"
                     placeholder="e.g. Maria or Sister M"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -215,6 +251,8 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
                   <input
                     type="tel"
                     required
+                    maxLength={60}
+                    autoComplete="off"
                     placeholder="082 123 4567"
                     value={formData.contactInfo}
                     onChange={(e) => setFormData({ ...formData, contactInfo: e.target.value })}
@@ -256,6 +294,8 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    maxLength={40}
+                    autoComplete="off"
                     placeholder="e.g. Tulip"
                     value={formData.safeCodeWord}
                     onChange={(e) => setFormData({ ...formData, safeCodeWord: e.target.value })}
@@ -270,6 +310,8 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={1000}
+                  autoComplete="off"
                   value={formData.details}
                   onChange={(e) => setFormData({ ...formData, details: e.target.value })}
                   placeholder="Share what support you need or general area..."
@@ -288,6 +330,18 @@ export const ConfidentialHelpModal: React.FC<ConfidentialHelpModalProps> = ({
                 <label htmlFor="safetyCheck" className="text-xs text-stone-700 cursor-pointer">
                   I confirm it is safe to contact me via the details provided above.
                 </label>
+              </div>
+
+              {/* Invisible Bot Honeypot */}
+              <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden opacity-0 pointer-events-none">
+                <input
+                  type="text"
+                  name="secondaryReferralUrl"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypotValue}
+                  onChange={(e) => setHoneypotValue(e.target.value)}
+                />
               </div>
 
               <div className="pt-2 flex items-center justify-between gap-3">

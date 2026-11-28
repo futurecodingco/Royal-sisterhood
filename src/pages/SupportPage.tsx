@@ -1,10 +1,20 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ShieldAlert, PhoneCall, Lock, Heart, CheckCircle2, FileText, MapPin, Copy, Check } from "lucide-react";
 import { EMERGENCY_HELPLINES, ROYAL_ORGANIZATION } from "../data/organizationData";
+import {
+  buildSafeMailtoUrl,
+  buildSafeTelHref,
+  evaluateFormAbuseGuard,
+  generateSecureReference,
+  sanitizeTextInput,
+} from "../utils/security";
 
 export const SupportPage: React.FC = () => {
+  const openedAtRef = useRef<number>(Date.now());
   const [referenceId, setReferenceId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [honeypotValue, setHoneypotValue] = useState("");
   const [formData, setFormData] = useState({
     name: "",
     contactMethod: "whatsapp",
@@ -16,13 +26,61 @@ export const SupportPage: React.FC = () => {
     message: "",
   });
 
+  const handleClearForm = () => {
+    setReferenceId(null);
+    setFormError(null);
+    setFormData({
+      name: "",
+      contactMethod: "whatsapp",
+      contactInfo: "",
+      supportType: "gbv-safe-haven",
+      urgency: "urgent",
+      safeTime: "Anytime",
+      safeCodeWord: "",
+      message: "",
+    });
+  };
+
   const handleQuickExit = () => {
+    handleClearForm();
     window.location.replace("https://www.google.co.za");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setReferenceId(`RS-CARE-${Math.floor(1000 + Math.random() * 9000)}`);
+    const guard = evaluateFormAbuseGuard({
+      formId: "support-intake",
+      honeypotValue,
+      openedAtMs: openedAtRef.current,
+      minFillMs: 0,
+      maxPerMinute: 6,
+    });
+    if (!guard.allowed) {
+      if (!guard.silentDrop && guard.reason) {
+        setFormError(guard.reason);
+      }
+      return;
+    }
+
+    const cleanName = sanitizeTextInput(formData.name, 80);
+    const cleanContact = sanitizeTextInput(formData.contactInfo, 80);
+    const cleanCodeWord = sanitizeTextInput(formData.safeCodeWord, 40);
+    const cleanMessage = sanitizeTextInput(formData.message, 1200, true);
+
+    if (!cleanName || !cleanContact) {
+      setFormError("Please enter a safe name or alias and a safe contact channel.");
+      return;
+    }
+
+    setFormError(null);
+    setFormData((prev) => ({
+      ...prev,
+      name: cleanName,
+      contactInfo: cleanContact,
+      safeCodeWord: cleanCodeWord,
+      message: cleanMessage,
+    }));
+    setReferenceId(generateSecureReference("RS-CARE"));
   };
 
   const handleCopySummary = () => {
@@ -35,24 +93,16 @@ export const SupportPage: React.FC = () => {
       `Support Needed: ${formData.supportType}`,
       `Details: ${formData.message || "N/A"}`,
     ].join("\n");
-    navigator.clipboard.writeText(text);
+    navigator.clipboard?.writeText(text);
     setCopiedSummary(true);
     setTimeout(() => setCopiedSummary(false), 2000);
   };
 
-  const handleClearForm = () => {
-    setReferenceId(null);
-    setFormData({
-      name: "",
-      contactMethod: "whatsapp",
-      contactInfo: "",
-      supportType: "gbv-safe-haven",
-      urgency: "urgent",
-      safeTime: "Anytime",
-      safeCodeWord: "",
-      message: "",
-    });
-  };
+  const safeIntakeMailto = buildSafeMailtoUrl(
+    ROYAL_ORGANIZATION.contactEmail,
+    `Confidential Intake ${referenceId || ""}`,
+    `Reference: ${referenceId}\nName/Alias: ${formData.name}\nChannel: ${formData.contactMethod} (${formData.contactInfo})\nUrgency: ${formData.urgency}\nCode Word: ${formData.safeCodeWord || "None"}\nSupport Needed: ${formData.supportType}\nMessage: ${formData.message}`
+  );
 
   return (
     <div className="space-y-16 pb-20">
@@ -113,7 +163,7 @@ export const SupportPage: React.FC = () => {
               </div>
 
               <a
-                href={`tel:${line.phone.replace(/\s+/g, "")}`}
+                href={buildSafeTelHref(line.phone)}
                 className="mt-4 w-full py-2.5 bg-[#4A1525] hover:bg-[#340C18] text-white text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-colors tabular-nums"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-[#F3C969]" />
@@ -156,11 +206,7 @@ export const SupportPage: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <a
-                    href={`mailto:${ROYAL_ORGANIZATION.contactEmail}?subject=${encodeURIComponent(
-                      `Confidential Intake ${referenceId}`
-                    )}&body=${encodeURIComponent(
-                      `Reference: ${referenceId}\nName/Alias: ${formData.name}\nChannel: ${formData.contactMethod} (${formData.contactInfo})\nUrgency: ${formData.urgency}\nCode Word: ${formData.safeCodeWord || "None"}\nSupport Needed: ${formData.supportType}\nMessage: ${formData.message}`
-                    )}`}
+                    href={safeIntakeMailto}
                     className="px-4 py-2.5 bg-[#8B1E3F] hover:bg-[#6D1530] text-white text-xs font-semibold rounded-md transition-colors"
                   >
                     Send via Safe Email
@@ -183,7 +229,16 @@ export const SupportPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-md text-xs font-medium"
+                  >
+                    {formError}
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
                     Nature of Support Needed *
@@ -209,6 +264,8 @@ export const SupportPage: React.FC = () => {
                     <input
                       type="text"
                       required
+                      maxLength={80}
+                      autoComplete="off"
                       placeholder="e.g. Sister T / Anonymous"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -222,6 +279,8 @@ export const SupportPage: React.FC = () => {
                     <input
                       type="tel"
                       required
+                      maxLength={80}
+                      autoComplete="off"
                       placeholder="082 000 0000"
                       value={formData.contactInfo}
                       onChange={(e) => setFormData({ ...formData, contactInfo: e.target.value })}
@@ -260,6 +319,8 @@ export const SupportPage: React.FC = () => {
                     <label className="block text-xs font-semibold text-stone-700 mb-1">Safe Code Word</label>
                     <input
                       type="text"
+                      maxLength={40}
+                      autoComplete="off"
                       placeholder="e.g. Sunflower"
                       value={formData.safeCodeWord}
                       onChange={(e) => setFormData({ ...formData, safeCodeWord: e.target.value })}
@@ -274,10 +335,24 @@ export const SupportPage: React.FC = () => {
                   </label>
                   <textarea
                     rows={4}
+                    maxLength={1200}
+                    autoComplete="off"
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     placeholder="Describe your situation or the general area where assistance is needed..."
                     className="w-full px-3 py-2 bg-white rounded-md border border-stone-300 text-xs resize-none"
+                  />
+                </div>
+
+                {/* Invisible Bot Honeypot */}
+                <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden opacity-0 pointer-events-none">
+                  <input
+                    type="text"
+                    name="supportMirrorLink"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypotValue}
+                    onChange={(e) => setHoneypotValue(e.target.value)}
                   />
                 </div>
 

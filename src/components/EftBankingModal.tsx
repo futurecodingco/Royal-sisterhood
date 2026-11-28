@@ -1,6 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { X, Copy, Check, ShieldCheck, Download, Mail, Printer } from "lucide-react";
 import { ROYAL_ORGANIZATION, FLAGSHIP_PROGRAMMES } from "../data/organizationData";
+import {
+  generateSecureReference,
+  sanitizeTextInput,
+  sanitizeEmailInput,
+  isValidEmail,
+  clampRandAmount,
+  buildSafeMailtoUrl,
+  evaluateFormAbuseGuard,
+} from "../utils/security";
 
 interface EftBankingModalProps {
   isOpen: boolean;
@@ -15,6 +24,7 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
   defaultAmount,
   defaultProgramme,
 }) => {
+  const openedAtRef = useRef<number>(Date.now());
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState<"eft" | "pledge">("eft");
   const [donationAmount, setDonationAmount] = useState<string>(
@@ -26,8 +36,13 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
     defaultProgramme || "General Institutional Operating Fund"
   );
   const [pledgeReference, setPledgeReference] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [honeypotValue, setHoneypotValue] = useState("");
 
   useEffect(() => {
+    if (isOpen) {
+      openedAtRef.current = Date.now();
+    }
     if (defaultAmount) {
       setDonationAmount(defaultAmount.toString());
     }
@@ -89,19 +104,50 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
 
   const handleGeneratePledgeReference = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanSlug = (donorName || "DONOR")
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 6);
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    setPledgeReference(`AK14-${cleanSlug}-${rand}`);
+    const guard = evaluateFormAbuseGuard({
+      formId: "eft-pledge",
+      honeypotValue,
+      openedAtMs: openedAtRef.current,
+      minFillMs: 900,
+      maxPerMinute: 4,
+    });
+    if (!guard.allowed) {
+      if (!guard.silentDrop && guard.reason) {
+        setFormError(guard.reason);
+      }
+      return;
+    }
+
+    const cleanName = sanitizeTextInput(donorName, 100);
+    const cleanEmail = sanitizeEmailInput(donorEmail);
+    const safeAmount = clampRandAmount(donationAmount, 0);
+
+    if (!cleanName) {
+      setFormError("Please enter a valid donor or organisation name.");
+      return;
+    }
+    if (!isValidEmail(cleanEmail)) {
+      setFormError("Please enter a valid email address.");
+      return;
+    }
+    if (safeAmount < 50) {
+      setFormError("Contribution amount must be at least R 50.");
+      return;
+    }
+
+    setFormError(null);
+    setDonorName(cleanName);
+    setDonorEmail(cleanEmail);
+    setDonationAmount(String(safeAmount));
+    setPledgeReference(generateSecureReference("AK14", cleanName));
   };
 
-  const mailtoPledgeHref = `mailto:${ROYAL_ORGANIZATION.contactEmail}?subject=${encodeURIComponent(
-    `Grant / Donation Reference ${pledgeReference || "AK14"} - ${donorName || "Supporter"}`
-  )}&body=${encodeURIComponent(
-    `Dear Royal Sisterhood Secretariat,\n\nI am registering a contribution / CSI grant pledge:\n- Donor / Organization: ${donorName}\n- Contact Email: ${donorEmail}\n- Amount (ZAR): R ${donationAmount}\n- Designated Programme: ${designatedProgramme}\n- EFT Reference Used: ${pledgeReference}\n\nPlease issue an acknowledgment letter and due diligence confirmation upon receipt into Capitec Account ${ROYAL_ORGANIZATION.bankingDetails.accountNumber}.\n`
-  )}`;
+  const safeDonationNumber = clampRandAmount(donationAmount, 2500);
+  const mailtoPledgeHref = buildSafeMailtoUrl(
+    ROYAL_ORGANIZATION.contactEmail,
+    `Grant / Donation Reference ${pledgeReference || "AK14"} - ${sanitizeTextInput(donorName || "Supporter", 80)}`,
+    `Dear Royal Sisterhood Secretariat,\n\nI am registering a contribution / CSI grant pledge:\n- Donor / Organization: ${sanitizeTextInput(donorName, 100)}\n- Contact Email: ${sanitizeEmailInput(donorEmail)}\n- Amount (ZAR): R ${safeDonationNumber}\n- Designated Programme: ${sanitizeTextInput(designatedProgramme, 140)}\n- EFT Reference Used: ${pledgeReference || "PENDING"}\n\nPlease issue an acknowledgment letter and due diligence confirmation upon receipt into Capitec Account ${ROYAL_ORGANIZATION.bankingDetails.accountNumber}.\n`
+  );
 
   return (
     <div
@@ -325,6 +371,12 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
                     Generate an official tracking reference before initiating your Capitec EFT transfer or requesting a CSI grant invoice.
                   </p>
 
+                  {formError && (
+                    <div role="alert" className="p-2.5 bg-red-50 border border-red-200 rounded-md text-xs text-red-800 font-medium">
+                      {formError}
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1.5">
                       Contribution / Grant Amount (ZAR)
@@ -349,7 +401,8 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
                       <span className="absolute left-3 top-2.5 font-semibold text-stone-500">R</span>
                       <input
                         type="number"
-                        min="50"
+                        min={50}
+                        max={50000000}
                         value={donationAmount}
                         onChange={(e) => setDonationAmount(e.target.value)}
                         required
@@ -365,6 +418,7 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
                       </label>
                       <input
                         type="text"
+                        maxLength={100}
                         placeholder="e.g. Standard Bank CSI"
                         value={donorName}
                         onChange={(e) => setDonorName(e.target.value)}
@@ -378,6 +432,7 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
                       </label>
                       <input
                         type="email"
+                        maxLength={160}
                         placeholder="treasury@domain.co.za"
                         value={donorEmail}
                         onChange={(e) => setDonorEmail(e.target.value)}
@@ -405,6 +460,20 @@ export const EftBankingModal: React.FC<EftBankingModalProps> = ({
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  {/* Invisible Bot Honeypot */}
+                  <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden opacity-0 pointer-events-none">
+                    <label htmlFor="eft-fax-trap">Corporate Fax</label>
+                    <input
+                      id="eft-fax-trap"
+                      type="text"
+                      name="corporateFax"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={honeypotValue}
+                      onChange={(e) => setHoneypotValue(e.target.value)}
+                    />
                   </div>
 
                   <button

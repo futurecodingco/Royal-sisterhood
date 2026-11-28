@@ -1,13 +1,29 @@
-import React, { useState } from "react";
-import { Mail, Phone, MapPin, Send, CheckCircle2, Crown, Clock, Building, Copy, Check } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { Mail, Phone, MapPin, Send, CheckCircle2, Crown, Clock, Building, Copy, Check, ShieldCheck } from "lucide-react";
 import { ROYAL_ORGANIZATION } from "../data/organizationData";
 import { PageHeroBanner } from "../components/PageHeroBanner";
+import {
+  buildSafeMailtoUrl,
+  evaluateFormAbuseGuard,
+  generateHumanChallenge,
+  generateSecureReference,
+  isValidEmail,
+  sanitizeEmailInput,
+  sanitizeTextInput,
+} from "../utils/security";
 
 export const ContactPage: React.FC = () => {
+  const formOpenedAtRef = useRef<number>(Date.now());
   const [referenceId, setReferenceId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [newsletterError, setNewsletterError] = useState<string | null>(null);
   const [copiedAddress, setCopiedAddress] = useState(false);
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [honeypotValue, setHoneypotValue] = useState("");
+  const [newsletterHoneypot, setNewsletterHoneypot] = useState("");
+  const [challenge, setChallenge] = useState(() => generateHumanChallenge());
+  const [challengeAnswer, setChallengeAnswer] = useState("");
   const [formData, setFormData] = useState({
     category: "csi-funding",
     name: "",
@@ -20,28 +36,101 @@ export const ContactPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setReferenceId(`RS-SEC-${Math.floor(1000 + Math.random() * 9000)}`);
+    const guard = evaluateFormAbuseGuard({
+      formId: "contact-inquiry",
+      honeypotValue,
+      openedAtMs: formOpenedAtRef.current,
+    });
+    if (!guard.allowed) {
+      if (!guard.silentDrop && guard.reason) {
+        setFormError(guard.reason);
+      }
+      return;
+    }
+
+    if (Number(challengeAnswer.trim()) !== challenge.expected) {
+      setFormError("Human verification answer was incorrect. Please try the updated question.");
+      setChallenge(generateHumanChallenge());
+      setChallengeAnswer("");
+      return;
+    }
+
+    const cleanEmail = sanitizeEmailInput(formData.email);
+    if (!isValidEmail(cleanEmail)) {
+      setFormError("Please enter a valid email address.");
+      return;
+    }
+
+    const cleanName = sanitizeTextInput(formData.name, 100);
+    const cleanOrganization = sanitizeTextInput(formData.organization, 140);
+    const cleanPhone = sanitizeTextInput(formData.phone, 24);
+    const cleanSubject = sanitizeTextInput(formData.subject, 160);
+    const cleanMessage = sanitizeTextInput(formData.message, 1800, true);
+
+    if (!cleanName || !cleanSubject || !cleanMessage) {
+      setFormError("Please complete all required inquiry fields.");
+      return;
+    }
+
+    setFormError(null);
+    setChallengeAnswer("");
+    setChallenge(generateHumanChallenge());
+    setFormData((prev) => ({
+      ...prev,
+      name: cleanName,
+      organization: cleanOrganization,
+      email: cleanEmail,
+      phone: cleanPhone,
+      subject: cleanSubject,
+      message: cleanMessage,
+    }));
+    setReferenceId(generateSecureReference("RS-SEC"));
   };
 
   const handleNewsletter = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newsletterEmail) return;
+    const guard = evaluateFormAbuseGuard({
+      formId: "contact-gazette",
+      honeypotValue: newsletterHoneypot,
+      openedAtMs: formOpenedAtRef.current,
+      minFillMs: 800,
+    });
+    if (!guard.allowed) {
+      if (!guard.silentDrop && guard.reason) {
+        setNewsletterError(guard.reason);
+      }
+      return;
+    }
+
+    const cleanEmail = sanitizeEmailInput(newsletterEmail);
+    if (!isValidEmail(cleanEmail)) {
+      setNewsletterError("Please enter a valid official email address.");
+      return;
+    }
+    setNewsletterError(null);
+    setNewsletterEmail(cleanEmail);
     setNewsletterSubscribed(true);
   };
 
   const handleCopyAddress = () => {
-    navigator.clipboard.writeText(
+    navigator.clipboard?.writeText(
       `${ROYAL_ORGANIZATION.headquarters.address}, ${ROYAL_ORGANIZATION.headquarters.city}, ${ROYAL_ORGANIZATION.headquarters.province}, ${ROYAL_ORGANIZATION.headquarters.postalCode}`
     );
     setCopiedAddress(true);
     setTimeout(() => setCopiedAddress(false), 2000);
   };
 
-  const inquiryMailto = `mailto:${ROYAL_ORGANIZATION.contactEmail}?subject=${encodeURIComponent(
-    `[${referenceId || "INQUIRY"}] ${formData.subject || "Secretariat Inquiry"}`
-  )}&body=${encodeURIComponent(
+  const inquiryMailto = buildSafeMailtoUrl(
+    ROYAL_ORGANIZATION.contactEmail,
+    `[${referenceId || "INQUIRY"}] ${formData.subject || "Secretariat Inquiry"}`,
     `Reference: ${referenceId}\nCategory: ${formData.category}\nName: ${formData.name}\nOrganisation: ${formData.organization || "Individual"}\nEmail: ${formData.email}\nPhone: ${formData.phone}\n\nDetails:\n${formData.message}`
-  )}`;
+  );
+
+  const newsletterMailto = buildSafeMailtoUrl(
+    ROYAL_ORGANIZATION.contactEmail,
+    "Quarterly Royal Impact Gazette Subscription",
+    `Please add ${newsletterEmail} to the Quarterly Royal Impact Gazette distribution list.`
+  );
 
   return (
     <div className="space-y-16 pb-20">
@@ -96,6 +185,15 @@ export const ContactPage: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-md text-xs font-medium"
+                  >
+                    {formError}
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
                     Inquiry Classification *
@@ -122,6 +220,7 @@ export const ContactPage: React.FC = () => {
                     <input
                       type="text"
                       required
+                      maxLength={100}
                       placeholder="Your Full Name"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -134,6 +233,7 @@ export const ContactPage: React.FC = () => {
                     </label>
                     <input
                       type="text"
+                      maxLength={140}
                       placeholder="e.g. Standard Bank / NGO"
                       value={formData.organization}
                       onChange={(e) => setFormData({ ...formData, organization: e.target.value })}
@@ -150,6 +250,7 @@ export const ContactPage: React.FC = () => {
                     <input
                       type="email"
                       required
+                      maxLength={160}
                       placeholder="contact@domain.co.za"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -163,6 +264,7 @@ export const ContactPage: React.FC = () => {
                     <input
                       type="tel"
                       required
+                      maxLength={24}
                       placeholder="+27 11 000 0000"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -178,6 +280,7 @@ export const ContactPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    maxLength={160}
                     placeholder="Brief summary of your inquiry..."
                     value={formData.subject}
                     onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
@@ -192,10 +295,54 @@ export const ContactPage: React.FC = () => {
                   <textarea
                     rows={4}
                     required
+                    maxLength={1800}
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     placeholder="Provide background context, proposed dates, or partnership objectives..."
                     className="w-full px-3 py-2 bg-white rounded-md border border-stone-300 text-xs resize-none"
+                  />
+                </div>
+
+                {/* Invisible Bot Honeypot */}
+                <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden opacity-0 pointer-events-none">
+                  <label htmlFor="contact-website-trap">Website URL</label>
+                  <input
+                    id="contact-website-trap"
+                    type="text"
+                    name="websiteUrl"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypotValue}
+                    onChange={(e) => setHoneypotValue(e.target.value)}
+                  />
+                </div>
+
+                {/* Human Verification Check */}
+                <div className="p-3 bg-[#FAF8F5] rounded-md border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label
+                    htmlFor="contact-human-check"
+                    className="text-xs font-semibold text-stone-700 flex items-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-[#8B1E3F] shrink-0" />
+                    <span>
+                      Human Verification: What is{" "}
+                      <strong className="tabular-nums text-[#4A1525]">
+                        {challenge.left} + {challenge.right}
+                      </strong>
+                      ? *
+                    </span>
+                  </label>
+                  <input
+                    id="contact-human-check"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    maxLength={4}
+                    autoComplete="off"
+                    placeholder="Answer"
+                    value={challengeAnswer}
+                    onChange={(e) => setChallengeAnswer(e.target.value)}
+                    className="w-24 px-3 py-1.5 bg-white rounded-md border border-stone-300 text-xs font-semibold tabular-nums text-center"
                   />
                 </div>
 
@@ -296,30 +443,46 @@ export const ContactPage: React.FC = () => {
                     <span>Gazette request prepared for {newsletterEmail}</span>
                   </span>
                   <a
-                    href={`mailto:${ROYAL_ORGANIZATION.contactEmail}?subject=${encodeURIComponent(
-                      "Quarterly Royal Impact Gazette Subscription"
-                    )}&body=${encodeURIComponent(`Please add ${newsletterEmail} to the Quarterly Royal Impact Gazette distribution list.`)}`}
+                    href={newsletterMailto}
                     className="underline font-semibold whitespace-nowrap"
                   >
                     Confirm via Email
                   </a>
                 </div>
               ) : (
-                <form onSubmit={handleNewsletter} className="flex gap-2">
-                  <input
-                    type="email"
-                    required
-                    placeholder="Enter official email"
-                    value={newsletterEmail}
-                    onChange={(e) => setNewsletterEmail(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-white rounded-md border border-stone-300 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-[#4A1525] text-white text-xs font-semibold rounded-md hover:bg-[#340C18] transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    Subscribe
-                  </button>
+                <form onSubmit={handleNewsletter} className="space-y-2 relative">
+                  {newsletterError && (
+                    <div role="alert" className="text-xs text-red-700 font-medium">
+                      {newsletterError}
+                    </div>
+                  )}
+                  <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden opacity-0 pointer-events-none">
+                    <input
+                      type="text"
+                      name="gazetteCompanyTrap"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={newsletterHoneypot}
+                      onChange={(e) => setNewsletterHoneypot(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      required
+                      maxLength={160}
+                      placeholder="Enter official email"
+                      value={newsletterEmail}
+                      onChange={(e) => setNewsletterEmail(e.target.value)}
+                      className="flex-1 px-3 py-2 bg-white rounded-md border border-stone-300 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 bg-[#4A1525] text-white text-xs font-semibold rounded-md hover:bg-[#340C18] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Subscribe
+                    </button>
+                  </div>
                 </form>
               )}
             </div>

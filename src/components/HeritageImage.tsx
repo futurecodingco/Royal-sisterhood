@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Crown } from "lucide-react";
+import { isSafeMediaUrl } from "../utils/security";
 
 interface HeritageImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   src: string;
@@ -20,7 +21,7 @@ export const HeritageImage: React.FC<HeritageImageProps> = ({
 }) => {
   const [hasError, setHasError] = useState(false);
 
-  if (hasError || !src) {
+  if (hasError || !isSafeMediaUrl(src)) {
     return (
       <div
         className={`w-full h-full bg-gradient-to-br from-[#340B18] via-[#4A1525] to-[#240711] flex flex-col items-center justify-center p-4 text-center ${wrapperClassName}`}

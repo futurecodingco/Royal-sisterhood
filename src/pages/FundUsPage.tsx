@@ -5,6 +5,7 @@ import { HeritageImage } from "../components/HeritageImage";
 import { KhoisanDivider } from "../components/KhoisanDivider";
 import { PageHeroBanner } from "../components/PageHeroBanner";
 import { CSIImpactSimulator } from "../components/CSIImpactSimulator";
+import { clampRandAmount } from "../utils/security";
 
 interface FundUsPageProps {
   onOpenEft: (amount?: number, programme?: FlagshipProgramme) => void;
@@ -45,7 +46,7 @@ export const FundUsPage: React.FC<FundUsPageProps> = ({ onOpenEft, onOpenDonorPa
   ];
 
   const handleCopyAccount = () => {
-    navigator.clipboard.writeText(ROYAL_ORGANIZATION.bankingDetails.accountNumber);
+    navigator.clipboard?.writeText(ROYAL_ORGANIZATION.bankingDetails.accountNumber);
     setCopiedAccount(true);
     setTimeout(() => setCopiedAccount(false), 2000);
   };
@@ -300,7 +301,9 @@ export const FundUsPage: React.FC<FundUsPageProps> = ({ onOpenEft, onOpenDonorPa
               <span className="absolute left-3 top-2.5 font-semibold text-stone-500">R</span>
               <input
                 type="number"
-                min="50"
+                min={50}
+                max={50000000}
+                step={50}
                 value={customAmount}
                 onChange={(e) => setCustomAmount(e.target.value)}
                 className="w-full pl-8 pr-4 py-2 border border-stone-300 rounded-md font-semibold text-sm tabular-nums"
@@ -309,7 +312,7 @@ export const FundUsPage: React.FC<FundUsPageProps> = ({ onOpenEft, onOpenDonorPa
           </div>
           <button
             type="button"
-            onClick={() => onOpenEft(parseInt(customAmount, 10) || 5000)}
+            onClick={() => onOpenEft(clampRandAmount(customAmount, 5000))}
             className="w-full sm:w-auto px-6 py-2.5 bg-[#C59B27] hover:bg-[#B08920] text-stone-950 font-bold text-xs uppercase tracking-wider rounded-md transition-colors cursor-pointer whitespace-nowrap"
           >
             Proceed to Capitec EFT
