@@ -140,7 +140,7 @@ export const BecomePartnerModal: React.FC<BecomePartnerModalProps> = ({ isOpen, 
                 <span>Partnership Proposal Dossier Ready · {referenceId}</span>
               </div>
               <p className="text-xs text-stone-700 leading-relaxed">
-                Your partnership brief for <strong>{formData.organizationName}</strong> is ready to transmit to our Executive Secretariat ({ROYAL_ORGANIZATION.contactEmail}) or discuss directly with Founding Directors Princess Maggie Kok Gibbs (081 302 7763) and Princess Cornelia Eva Julius (066 586 2829).
+                Your partnership brief for <strong>{formData.organizationName}</strong> is ready to transmit to our Executive Secretariat ({ROYAL_ORGANIZATION.contactEmail}) or discuss directly with Founding Directors Princess Maggie Kok Gibbs (081 302 7763), Princess Cornelia Eva Julius (066 586 2829), and Princess May Kok Paulsen (+27 62 535 9233).
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <a

@@ -164,7 +164,7 @@ export const ContactPage: React.FC = () => {
                 </div>
                 <p className="text-xs text-stone-700 leading-relaxed">
                   Click below to transmit your inquiry directly to{" "}
-                  <strong className="text-[#4A1525]">{ROYAL_ORGANIZATION.contactEmail}</strong> via your email client, or call Princess Maggie Kok Gibbs (081 302 7763) / Princess Cornelia Eva Julius (066 586 2829).
+                  <strong className="text-[#4A1525]">{ROYAL_ORGANIZATION.contactEmail}</strong> via your email client, or call Princess Maggie Kok Gibbs (081 302 7763), Princess Cornelia Eva Julius (066 586 2829), or Princess May Kok Paulsen (+27 62 535 9233).
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <a
@@ -410,6 +410,9 @@ export const ContactPage: React.FC = () => {
                     </a>
                     <a href="tel:0665862829" className="block hover:text-[#4A1525] underline">
                       Princess Cornelia Eva Julius: 066 586 2829
+                    </a>
+                    <a href="tel:+27625359233" className="block hover:text-[#4A1525] underline">
+                      Princess May Kok Paulsen: +27 62 535 9233
                     </a>
                   </div>
                 </div>

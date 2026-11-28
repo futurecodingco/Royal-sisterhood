@@ -78,7 +78,7 @@ export const ROYAL_ORGANIZATION = {
   leadershipTitle: "Direct Royal House Stewardship",
   patronage: "Under the Blessing & Lineage of King Adam Kok V",
   contactEmail: "futurecodecorp@gmail.com",
-  secretariatPhone: "081 302 7763 / 066 586 2829",
+  secretariatPhone: "081 302 7763 / 066 586 2829 / +27 62 535 9233",
   emergencyCrisisLine: "0800 428 428",
   bankingDetails: {
     bankName: "Capitec Bank South Africa",
@@ -136,6 +136,7 @@ export const ROYAL_PRINCESSES: RoyalPrincess[] = [
     role: "Founding Director & Head of Economic Liberation & Youth Futures",
     royalRelation: "Sister of King Adam Kok V | Direct Bloodline of Kaptein Adam Kok I-IV",
     portrait: "/drive_assets/portrait_princess_may.jpg",
+    phone: "+27 62 535 9233",
     fullPhoto: "/drive_assets/three_princesses_full_standing.jpg",
     familyTreePhoto: "/drive_assets/princess_may_paulsen_family.jpg",
     bio: "Princess May Kok Paulsen bridges royal legacy with 21st-century economic self-determination. Spearheading national alliances with technology and commercial partners, Her Royal Highness champions digital coding education, vocational micro-enterprise development, and commercial supply chain inclusion for Griqua women and youth, breaking generational cycles of poverty.",

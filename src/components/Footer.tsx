@@ -105,6 +105,9 @@ export const Footer: React.FC<FooterProps> = ({
                 <a href="tel:0665862829" className="block hover:text-white transition-colors">
                   Princess Cornelia Eva Julius: 066 586 2829
                 </a>
+                <a href="tel:+27625359233" className="block hover:text-white transition-colors">
+                  Princess May Kok Paulsen: +27 62 535 9233
+                </a>
               </div>
             </div>
           </div>
