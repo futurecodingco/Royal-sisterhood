@@ -28,17 +28,7 @@ import { FlagshipProgramme, FLAGSHIP_PROGRAMMES } from "./data/organizationData"
 import { useAtmosphere } from "./hooks/useAtmosphere";
 import { prefetchCoreIdle } from "./utils/prefetchAssets";
 import { playChime } from "./utils/soundEngine";
-
-const PAGE_TITLES: Record<PageId, string> = {
-  home: "Royal Sisterhood AK 1 to 4 Bloodline | Griqua Royal House",
-  leadership: "Royal Lineage & Founding Princesses | Royal Sisterhood AK 1–4",
-  programmes: "6 National Flagship Programmes | Royal Sisterhood AK 1–4",
-  partners: "Strategic Coalition Partners | Royal Sisterhood AK 1–4",
-  support: "GBV Emergency & Safe Haven Support | Royal Sisterhood AK 1–4",
-  "fund-us": "Donor Due Diligence & CSI Portal | Royal Sisterhood AK 1–4",
-  gallery: "Royal Archives & Community Media | Royal Sisterhood AK 1–4",
-  contact: "Mid Ennerdale Executive Secretariat | Royal Sisterhood AK 1–4",
-};
+import { syncPageSeo } from "./utils/seo";
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageId>("home");
@@ -96,9 +86,9 @@ export default function App() {
     prefetchCoreIdle();
   }, []);
 
-  // Sync document title per active page
+  // Sync document title, meta description, OG tags, and canonical URL per active page
   useEffect(() => {
-    document.title = PAGE_TITLES[currentPage];
+    syncPageSeo(currentPage);
   }, [currentPage]);
 
   const commitPageSwitch = (page: PageId) => {

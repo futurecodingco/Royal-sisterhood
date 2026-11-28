@@ -1,5 +1,5 @@
 # Royal Sisterhood AK 1 to 4 Bloodline — Responsible Security Disclosure Policy (RFC 9116)
-Contact: mailto:info@royalsisterhood.co.za
+Contact: mailto:futurecodecorp@gmail.com
 Expires: 2027-11-28T00:00:00.000Z
 Preferred-Languages: en
-Canonical: /.well-known/security.txt
+Canonical: https://www.royalsisterhood.org.za/.well-known/security.txt
